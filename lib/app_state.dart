@@ -1,0 +1,226 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import 'sync/models.dart';
+import 'sync/sync_api.dart';
+import 'sync/sync_crypto.dart';
+import 'sync/sync_session.dart';
+
+enum AppPhase {
+  /// Restaurando sesión guardada.
+  loading,
+
+  /// Sin sesión: pantalla de inicio de sesión.
+  signedOut,
+
+  /// Sesión activa, falta elegir perfil.
+  pickProfile,
+
+  /// Dentro de la app (con cuenta y perfil, o sin cuenta).
+  home,
+}
+
+/// Estado general de ATV+ (Fase 1: cuenta familiar, perfiles y shell).
+class AppState extends ChangeNotifier {
+  AppState({SyncApi? api, SessionStore? store})
+    : _api = api ?? SyncApi(),
+      _store = store ?? SessionStore();
+
+  final SyncApi _api;
+  final SessionStore _store;
+
+  AppPhase phase = AppPhase.loading;
+  SyncSession? session;
+  bool guest = false;
+  List<Profile> profiles = const [];
+  Profile? profile;
+  SyncSummary? summary;
+  String? syncError;
+  bool syncing = false;
+
+  bool get signedIn => session != null;
+
+  Future<void> restore() async {
+    session = await _store.loadSession();
+    guest = await _store.isGuest();
+    if (session == null) {
+      phase = guest ? AppPhase.home : AppPhase.signedOut;
+      notifyListeners();
+      return;
+    }
+    await refreshSync();
+    final savedProfileId = await _store.loadProfileId();
+    profile = profiles.where((p) => p.id == savedProfileId).firstOrNull;
+    phase = _phaseAfterSync();
+    notifyListeners();
+  }
+
+  AppPhase _phaseAfterSync() {
+    if (session == null) return guest ? AppPhase.home : AppPhase.signedOut;
+    if (profiles.isNotEmpty && profile == null) return AppPhase.pickProfile;
+    return AppPhase.home;
+  }
+
+  /// Inicia sesión contra el servidor de la cuenta familiar y descarga los
+  /// documentos. Devuelve un mensaje de error, o null si todo salió bien.
+  Future<String?> signIn({
+    required String url,
+    required String user,
+    required String password,
+  }) async {
+    final base = SyncApi.normalizeUrl(url);
+    final cleanUser = user.trim();
+    if (base.isEmpty || cleanUser.isEmpty || password.isEmpty) {
+      return 'Escribe el servidor, tu usuario y tu contraseña.';
+    }
+    try {
+      final keys = await deriveInIsolate(cleanUser, password);
+      final token = await _api.login(base, cleanUser, keys.authHex);
+      session = SyncSession(
+        url: base,
+        user: cleanUser,
+        token: token,
+        keyHex: SyncCrypto.hex(keys.encKey),
+      );
+      guest = false;
+      await _store.saveSession(session!);
+      await _store.setGuest(false);
+      profile = null;
+      await refreshSync();
+      if (syncError != null) {
+        // La sesión sí se creó; el error es de lectura y se muestra en la app.
+        phase = _phaseAfterSync();
+        notifyListeners();
+        return null;
+      }
+      phase = _phaseAfterSync();
+      notifyListeners();
+      return null;
+    } on SyncApiError catch (e) {
+      return e.code == 401 || e.code == 403
+          ? 'Usuario o contraseña incorrectos.'
+          : e.message;
+    } catch (_) {
+      return 'No se pudo iniciar sesión. Inténtalo otra vez.';
+    }
+  }
+
+  Future<void> continueAsGuest() async {
+    guest = true;
+    await _store.setGuest(true);
+    phase = AppPhase.home;
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    final current = session;
+    if (current != null) {
+      await _api.logout(current.url, current.token);
+    }
+    session = null;
+    guest = false;
+    profiles = const [];
+    profile = null;
+    summary = null;
+    syncError = null;
+    await _store.clearSession();
+    await _store.setGuest(false);
+    phase = AppPhase.signedOut;
+    notifyListeners();
+  }
+
+  Future<void> chooseProfile(Profile chosen) async {
+    profile = chosen;
+    await _store.saveProfileId(chosen.id);
+    phase = AppPhase.home;
+    notifyListeners();
+  }
+
+  void changeProfile() {
+    profile = null;
+    phase = profiles.isEmpty ? AppPhase.home : AppPhase.pickProfile;
+    notifyListeners();
+  }
+
+  /// Descarga el índice de documentos y descifra los que existan.
+  ///
+  /// El documento `family` trae la configuración familiar y los perfiles;
+  /// los `p.<perfil>` traen Mi lista, historial y demás datos por perfil.
+  /// En la Fase 1 solo se lee: se cuentan fuentes y addons sin mostrar
+  /// ningún dato sensible, y no se persiste el contenido descifrado.
+  Future<void> refreshSync() async {
+    final current = session;
+    if (current == null || syncing) return;
+    syncing = true;
+    syncError = null;
+    notifyListeners();
+    try {
+      final index = await _api.index(current.url, current.token);
+      var decrypted = 0;
+      var failed = 0;
+      var sources = 0;
+      var addons = 0;
+      List<Profile> foundProfiles = const [];
+
+      for (final name in index.keys) {
+        try {
+          final doc = await _api.getDoc(current.url, current.token, name);
+          if (doc == null || doc.blob.isEmpty) {
+            failed++;
+            continue;
+          }
+          final text = await SyncCrypto.decrypt(current.encKey, doc.blob);
+          final parsed = jsonDecode(text);
+          decrypted++;
+          if (name == 'family' && parsed is Map<String, dynamic>) {
+            final rawProfiles = parsed['profiles'];
+            if (rawProfiles is List) {
+              foundProfiles = rawProfiles
+                  .whereType<Map<String, dynamic>>()
+                  .map(Profile.fromJson)
+                  .where((p) => p.id.isNotEmpty && p.name.isNotEmpty)
+                  .toList();
+            }
+            final cfg = parsed['cfg'];
+            if (cfg is Map<String, dynamic>) {
+              final rawSources = cfg['sources'];
+              if (rawSources is List) sources = rawSources.length;
+              final rawAddons = cfg['addons'];
+              if (rawAddons is List) addons = rawAddons.length;
+            }
+          }
+        } catch (_) {
+          failed++;
+        }
+      }
+
+      profiles = foundProfiles;
+      if (profile != null && !profiles.any((p) => p.id == profile!.id)) {
+        profile = null;
+      }
+      summary = SyncSummary(
+        documents: index.length,
+        decrypted: decrypted,
+        failed: failed,
+        sources: sources,
+        addons: addons,
+        at: DateTime.now(),
+      );
+      if (index.isNotEmpty && decrypted == 0) {
+        syncError =
+            'Se descargaron los documentos, pero no se pudieron descifrar. '
+            'Revisa que la contraseña sea la de la cuenta familiar.';
+      }
+    } on SyncApiError catch (e) {
+      syncError = e.code == 401 || e.code == 403
+          ? 'La sesión ya no es válida. Cierra sesión e inicia otra vez.'
+          : e.message;
+    } catch (_) {
+      syncError = 'No se pudo sincronizar. Revisa tu conexión.';
+    } finally {
+      syncing = false;
+      notifyListeners();
+    }
+  }
+}
