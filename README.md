@@ -14,10 +14,37 @@ puedes usarla sin cuenta.
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
-| 1 | Base de la app, inicio de sesión con la cuenta familiar, perfiles | ✅ Esta versión |
-| 2 | TV en vivo (Xtream/M3U), guía de canales y reproductor | En construcción |
+| 1 | Base de la app, inicio de sesión con la cuenta familiar, perfiles | ✅ Hecha |
+| 2 | TV en vivo (Xtream/M3U), favoritos, recientes y reproductor | ✅ Esta versión |
 | 3 | Películas y series (fichas, fuentes, Seguir viendo) | En construcción |
 | 4 | Deportes, guía completa y TorBox | En construcción |
+
+## TV en vivo (Fase 2)
+
+- **Listas de tu cuenta**: al iniciar sesión se leen las fuentes de
+  `cfg.sources` tal como las guarda ATV+ para Android (Xtream y M3U).
+  Viven solo en memoria; nunca se escriben en disco ni en este repo.
+- **Sin cuenta**: puedes agregar una lista a mano (Xtream con
+  servidor/usuario/contraseña, o M3U por dirección). Se guarda en el
+  almacén seguro del aparato y se puede quitar cuando quieras.
+- **Canales**: selector de lista, categorías, buscador, logos y lista
+  virtualizada para listas grandes. Se guarda una copia de canales por
+  12 horas en el sandbox privado de la app para abrir al instante;
+  el botón de actualizar fuerza la descarga.
+- **Favoritos y recientes** por perfil, guardados localmente en el
+  almacén seguro. Todavía **no** se escriben de vuelta a la cuenta
+  familiar: el formato sincronizado de Android usa claves de canal
+  unificado que aquí aún no se reproducen.
+- **Reproductor**: [media_kit](https://pub.dev/packages/media_kit)
+  (libmpv), porque el reproductor de Apple solo acepta HLS/MP4 y las
+  listas traen TS/MKV y códecs que AVPlayer no traga. media_kit cubre
+  iOS y Android con el mismo código, a cambio de una app más pesada
+  (libmpv y sus códecs van dentro; revisa su licencia LGPL si algún
+  día se distribuye fuera de la familia). Pantalla completa, volumen,
+  zapping anterior/siguiente dentro de la categoría actual y, en
+  listas Xtream, programa actual y siguiente de la guía corta.
+- La guía XMLTV completa (M3U `url-tvg` / `epgUrl`) queda para una
+  fase posterior; en M3U por ahora no se muestra programa.
 
 ## Cuenta familiar y cifrado
 
@@ -74,4 +101,8 @@ local del repositorio.
 - `lib/main.dart` — pantallas: inicio de sesión, perfiles, shell y ajustes.
 - `lib/app_state.dart` — estado general y sincronización de lectura.
 - `lib/sync/` — cliente compatible con atv-sync: cifrado, API y sesión.
-- `test/` — pruebas del cifrado contra vectores calculados fuera de Dart.
+- `lib/live/` — TV en vivo: modelos, lector M3U, cliente Xtream,
+  almacén local (listas manuales, favoritos, recientes, copia de
+  canales) y la pestaña con el reproductor.
+- `test/` — pruebas del cifrado y de TV en vivo (M3U, URLs Xtream,
+  guía corta, favoritos/recientes).

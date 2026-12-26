@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'live/models.dart';
 import 'sync/models.dart';
 import 'sync/sync_api.dart';
 import 'sync/sync_crypto.dart';
@@ -21,7 +22,7 @@ enum AppPhase {
   home,
 }
 
-/// Estado general de ATV+ (Fase 1: cuenta familiar, perfiles y shell).
+/// Estado general de ATV+ (cuenta familiar, perfiles y listas).
 class AppState extends ChangeNotifier {
   AppState({SyncApi? api, SessionStore? store})
     : _api = api ?? SyncApi(),
@@ -36,6 +37,10 @@ class AppState extends ChangeNotifier {
   List<Profile> profiles = const [];
   Profile? profile;
   SyncSummary? summary;
+
+  /// Listas IPTV de la cuenta familiar (`cfg.sources`), solo en memoria:
+  /// traen credenciales y no se escriben en disco.
+  List<LiveSource> sources = const [];
   String? syncError;
   bool syncing = false;
 
@@ -121,6 +126,7 @@ class AppState extends ChangeNotifier {
     session = null;
     guest = false;
     profiles = const [];
+    sources = const [];
     profile = null;
     summary = null;
     syncError = null;
@@ -147,8 +153,8 @@ class AppState extends ChangeNotifier {
   ///
   /// El documento `family` trae la configuración familiar y los perfiles;
   /// los `p.<perfil>` traen Mi lista, historial y demás datos por perfil.
-  /// En la Fase 1 solo se lee: se cuentan fuentes y addons sin mostrar
-  /// ningún dato sensible, y no se persiste el contenido descifrado.
+  /// Solo se lee: las listas quedan en memoria para En vivo y no se
+  /// persiste el contenido descifrado.
   Future<void> refreshSync() async {
     final current = session;
     if (current == null || syncing) return;
@@ -159,8 +165,9 @@ class AppState extends ChangeNotifier {
       final index = await _api.index(current.url, current.token);
       var decrypted = 0;
       var failed = 0;
-      var sources = 0;
+      var sourceCount = 0;
       var addons = 0;
+      List<LiveSource> foundSources = const [];
       List<Profile> foundProfiles = const [];
 
       for (final name in index.keys) {
@@ -185,7 +192,14 @@ class AppState extends ChangeNotifier {
             final cfg = parsed['cfg'];
             if (cfg is Map<String, dynamic>) {
               final rawSources = cfg['sources'];
-              if (rawSources is List) sources = rawSources.length;
+              if (rawSources is List) {
+                sourceCount = rawSources.length;
+                foundSources = rawSources
+                    .whereType<Map<String, dynamic>>()
+                    .map(LiveSource.fromCfgJson)
+                    .where((s) => s.enabled && (s.isXtream || s.isM3u))
+                    .toList();
+              }
               final rawAddons = cfg['addons'];
               if (rawAddons is List) addons = rawAddons.length;
             }
@@ -196,6 +210,7 @@ class AppState extends ChangeNotifier {
       }
 
       profiles = foundProfiles;
+      sources = foundSources;
       if (profile != null && !profiles.any((p) => p.id == profile!.id)) {
         profile = null;
       }
@@ -203,7 +218,7 @@ class AppState extends ChangeNotifier {
         documents: index.length,
         decrypted: decrypted,
         failed: failed,
-        sources: sources,
+        sources: sourceCount,
         addons: addons,
         at: DateTime.now(),
       );

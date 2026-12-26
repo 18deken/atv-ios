@@ -1,10 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:media_kit/media_kit.dart';
+
 import 'app_state.dart';
+import 'live/live_tab.dart';
 import 'sync/models.dart';
 import 'sync/sync_api.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
   runApp(const AtvApp());
 }
 
@@ -372,14 +377,7 @@ class _HomeShellState extends State<HomeShell> {
     final state = widget.state;
     final pages = <Widget>[
       _HomeTab(state: state),
-      const _ComingSoonTab(
-        title: 'En vivo',
-        phase: 'Fase 2',
-        description:
-            'Aquí va la TV en vivo con tus listas Xtream y M3U, la guía '
-            'de canales y el reproductor.',
-        icon: Icons.live_tv,
-      ),
+      LiveTab(state: state),
       const _ComingSoonTab(
         title: 'Películas',
         phase: 'Fase 3',
@@ -466,7 +464,7 @@ class _HomeTab extends StatelessWidget {
         const SizedBox(height: 6),
         const Text(
           'ATV+ para iPhone y iPad está en construcción por fases. '
-          'Esta primera fase ya conecta con tu cuenta familiar.',
+          'Ya conecta con tu cuenta familiar y trae TV en vivo.',
           style: TextStyle(color: Colors.white70),
         ),
         const SizedBox(height: 24),
@@ -482,7 +480,11 @@ class _HomeTab extends StatelessWidget {
           title: 'Cuenta familiar y perfiles',
           done: true,
         ),
-        const _PhaseRow(phase: 'Fase 2', title: 'TV en vivo y reproductor'),
+        const _PhaseRow(
+          phase: 'Fase 2',
+          title: 'TV en vivo y reproductor',
+          done: true,
+        ),
         const _PhaseRow(phase: 'Fase 3', title: 'Películas y series'),
         const _PhaseRow(phase: 'Fase 4', title: 'Deportes, guía y TorBox'),
       ],
@@ -665,7 +667,7 @@ class _SettingsTab extends StatelessWidget {
         const ListTile(
           leading: Icon(Icons.info_outline),
           title: Text('ATV+ para iPhone y iPad'),
-          subtitle: Text('Fase 1 · cuenta familiar, perfiles y base de la app'),
+          subtitle: Text('Fase 2 · cuenta familiar, perfiles y TV en vivo'),
         ),
       ],
     );
