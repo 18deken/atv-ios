@@ -4,6 +4,10 @@ import 'package:media_kit/media_kit.dart';
 
 import 'app_state.dart';
 import 'live/live_tab.dart';
+import 'vod/home_tab.dart';
+import 'vod/library_store.dart';
+import 'vod/models.dart';
+import 'vod/vod_tab.dart';
 import 'sync/models.dart';
 import 'sync/sync_api.dart';
 
@@ -376,23 +380,13 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final pages = <Widget>[
-      _HomeTab(state: state),
+      VodHomeTab(
+        state: state,
+        syncCard: _SyncStatusCard(state: state),
+      ),
       LiveTab(state: state),
-      const _ComingSoonTab(
-        title: 'Películas',
-        phase: 'Fase 3',
-        description:
-            'Aquí van las películas con portadas, sinopsis, reparto y '
-            'fuentes para reproducir.',
-        icon: Icons.movie_outlined,
-      ),
-      const _ComingSoonTab(
-        title: 'Series',
-        phase: 'Fase 3',
-        description:
-            'Aquí van las series con temporadas, episodios y Seguir viendo.',
-        icon: Icons.video_library_outlined,
-      ),
+      VodTab(state: state, kind: VodKind.movie),
+      VodTab(state: state, kind: VodKind.series),
       _SettingsTab(state: state),
     ];
 
@@ -440,79 +434,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _HomeTab extends StatelessWidget {
-  const _HomeTab({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final greeting = state.profile != null
-        ? 'Hola, ${state.profile!.name}'
-        : 'Hola';
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          greeting,
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'ATV+ para iPhone y iPad está en construcción por fases. '
-          'Ya conecta con tu cuenta familiar y trae TV en vivo.',
-          style: TextStyle(color: Colors.white70),
-        ),
-        const SizedBox(height: 24),
-        _SyncStatusCard(state: state),
-        const SizedBox(height: 24),
-        const Text(
-          'Lo que sigue',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 12),
-        const _PhaseRow(
-          phase: 'Fase 1',
-          title: 'Cuenta familiar y perfiles',
-          done: true,
-        ),
-        const _PhaseRow(
-          phase: 'Fase 2',
-          title: 'TV en vivo y reproductor',
-          done: true,
-        ),
-        const _PhaseRow(phase: 'Fase 3', title: 'Películas y series'),
-        const _PhaseRow(phase: 'Fase 4', title: 'Deportes, guía y TorBox'),
-      ],
-    );
-  }
-}
-
-class _PhaseRow extends StatelessWidget {
-  const _PhaseRow({
-    required this.phase,
-    required this.title,
-    this.done = false,
-  });
-
-  final String phase;
-  final String title;
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        done ? Icons.check_circle : Icons.radio_button_unchecked,
-        color: done ? Colors.greenAccent : Colors.white38,
-      ),
-      title: Text(title),
-      subtitle: Text(phase),
     );
   }
 }
@@ -575,48 +496,6 @@ class _SyncStatusCard extends StatelessWidget {
   }
 }
 
-class _ComingSoonTab extends StatelessWidget {
-  const _ComingSoonTab({
-    required this.title,
-    required this.phase,
-    required this.description,
-    required this.icon,
-  });
-
-  final String title;
-  final String phase;
-  final String description;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 64, color: Colors.white38),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Chip(label: Text('En construcción · $phase')),
-            const SizedBox(height: 16),
-            Text(
-              description,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _SettingsTab extends StatelessWidget {
   const _SettingsTab({required this.state});
 
@@ -663,13 +542,104 @@ class _SettingsTab extends StatelessWidget {
             label: const Text('Iniciar sesión con la cuenta familiar'),
           ),
         ],
+        const SizedBox(height: 16),
+        _TmdbKeyTile(state: state),
         const SizedBox(height: 32),
         const ListTile(
           leading: Icon(Icons.info_outline),
           title: Text('ATV+ para iPhone y iPad'),
-          subtitle: Text('Fase 2 · cuenta familiar, perfiles y TV en vivo'),
+          subtitle: Text(
+            'Fase 3 · cuenta familiar, TV en vivo, películas y series',
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// Clave TMDB opcional para enriquecer fichas. Si la cuenta familiar
+/// ya trae una (`cfg.tmdbKey`), se usa esa y no hace falta pegar nada;
+/// la clave local se guarda en el almacén seguro del aparato.
+class _TmdbKeyTile extends StatefulWidget {
+  const _TmdbKeyTile({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_TmdbKeyTile> createState() => _TmdbKeyTileState();
+}
+
+class _TmdbKeyTileState extends State<_TmdbKeyTile> {
+  String _localKey = '';
+
+  @override
+  void initState() {
+    super.initState();
+    VodStore().loadLocalTmdbKey().then((key) {
+      if (mounted) setState(() => _localKey = key);
+    });
+  }
+
+  Future<void> _edit() async {
+    final controller = TextEditingController(text: _localKey);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clave de TMDB'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Opcional: con clave, las fichas traen sinopsis, reparto y '
+              'portadas de TMDB. Sin clave se usan los datos de tu lista. '
+              'Se guarda solo en este aparato.',
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Clave API o token de TMDB',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (saved == null) return;
+    await VodStore().saveLocalTmdbKey(saved);
+    if (mounted) setState(() => _localKey = saved.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fromAccount = widget.state.tmdbKey.isNotEmpty;
+    return ListTile(
+      leading: const Icon(Icons.movie_filter_outlined),
+      title: const Text('Fichas de TMDB'),
+      subtitle: Text(
+        fromAccount
+            ? 'Usando la clave de tu cuenta familiar.'
+            : _localKey.isNotEmpty
+            ? 'Usando la clave guardada en este aparato.'
+            : 'Sin clave: las fichas usan los datos de tu lista. '
+                  'Toca para pegar una clave de TMDB.',
+      ),
+      trailing: const Icon(Icons.edit_outlined),
+      onTap: _edit,
     );
   }
 }

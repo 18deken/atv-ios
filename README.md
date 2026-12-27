@@ -15,8 +15,8 @@ puedes usarla sin cuenta.
 | Fase | Qué incluye | Estado |
 |---|---|---|
 | 1 | Base de la app, inicio de sesión con la cuenta familiar, perfiles | ✅ Hecha |
-| 2 | TV en vivo (Xtream/M3U), favoritos, recientes y reproductor | ✅ Esta versión |
-| 3 | Películas y series (fichas, fuentes, Seguir viendo) | En construcción |
+| 2 | TV en vivo (Xtream/M3U), favoritos, recientes y reproductor | ✅ Hecha |
+| 3 | Películas y series (fichas, fuentes, Seguir viendo) | ✅ Esta versión |
 | 4 | Deportes, guía completa y TorBox | En construcción |
 
 ## TV en vivo (Fase 2)
@@ -45,6 +45,43 @@ puedes usarla sin cuenta.
   listas Xtream, programa actual y siguiente de la guía corta.
 - La guía XMLTV completa (M3U `url-tvg` / `epgUrl`) queda para una
   fase posterior; en M3U por ahora no se muestra programa.
+
+## Películas y series (Fase 3)
+
+- **Catálogos de tus listas**: las mismas fuentes de la Fase 2. En
+  Xtream se leen películas (`get_vod_streams`) y series (`get_series`)
+  con sus categorías; en M3U cada elemento se clasifica como en vivo,
+  película o serie (por `tvg-type`, por la dirección `/movie/` o
+  `/series/`, por el grupo o por la extensión, igual que Android) y
+  los episodios se agrupan por serie según el SxxExx del nombre.
+- **Pestañas Películas y Series**: selector de lista, categorías,
+  buscador por título, orden recientes o A–Z y cuadrícula de pósters
+  virtualizada para listas grandes. Copia del catálogo por 12 horas en
+  el sandbox privado; el botón de actualizar fuerza la descarga.
+- **Ficha**: póster/fondo, año, duración, género, sinopsis, reparto y
+  dirección. Primero con los datos del proveedor Xtream
+  (`get_vod_info` / `get_series_info`) y, si hay clave de TMDB, se
+  enriquece con TMDB (búsqueda por título/año o el id que ya trae la
+  lista). La clave **no va en el código**: se usa la de tu cuenta
+  familiar (`cfg.tmdbKey`, solo en memoria) o una que pegues en
+  Ajustes → Fichas de TMDB, guardada en el almacén seguro del aparato.
+  Sin clave todo funciona con los datos de la lista.
+- **Series**: temporadas y episodios (Xtream los pide al abrir la
+  ficha; en M3U ya vienen agrupados), marcar visto, siguiente
+  episodio desde el reproductor.
+- **Reproductor**: el mismo media_kit de la Fase 2, con barra de
+  progreso, ±10 segundos, pantalla completa y **reanudar posición**.
+- **Inicio real**: Seguir viendo, Mi lista y películas/series
+  recientes de la lista activa.
+- **Biblioteca por perfil**: el historial, Mi lista y vistos que ya
+  trae tu cuenta familiar de Android **se leen** y se muestran (Seguir
+  viendo junta lo sincronizado con lo de este aparato, respetando lo
+  que quitaste en Android). Lo nuevo (progreso, Mi lista, vistos) se
+  guarda **localmente** en el almacén seguro: todavía **no** se
+  escribe de vuelta al sync, porque el merge de documentos es
+  delicado y un error podría corromper datos de toda la familia.
+  Queda para una fase posterior, con el merge probado.
+- Sin addons, TorBox ni torrents todavía (Fase 4).
 
 ## Cuenta familiar y cifrado
 
@@ -101,8 +138,13 @@ local del repositorio.
 - `lib/main.dart` — pantallas: inicio de sesión, perfiles, shell y ajustes.
 - `lib/app_state.dart` — estado general y sincronización de lectura.
 - `lib/sync/` — cliente compatible con atv-sync: cifrado, API y sesión.
-- `lib/live/` — TV en vivo: modelos, lector M3U, cliente Xtream,
-  almacén local (listas manuales, favoritos, recientes, copia de
-  canales) y la pestaña con el reproductor.
-- `test/` — pruebas del cifrado y de TV en vivo (M3U, URLs Xtream,
-  guía corta, favoritos/recientes).
+- `lib/live/` — TV en vivo: modelos, lector M3U, cliente Xtream
+  (en vivo, películas y series), almacén local (listas manuales,
+  favoritos, recientes, copia de canales) y la pestaña con el
+  reproductor.
+- `lib/vod/` — películas y series: modelos y títulos, catálogos con
+  copia, cliente TMDB, biblioteca por perfil (Mi lista, progreso,
+  vistos), Inicio, pestañas de catálogo, ficha y reproductor VOD.
+- `test/` — pruebas del cifrado, de TV en vivo (M3U, URLs Xtream,
+  guía corta, favoritos/recientes) y de películas/series
+  (clasificación M3U, URLs e info Xtream, TMDB, biblioteca).

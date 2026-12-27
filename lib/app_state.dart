@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'live/models.dart';
+import 'vod/library_store.dart';
 import 'sync/models.dart';
 import 'sync/sync_api.dart';
 import 'sync/sync_crypto.dart';
@@ -41,6 +42,16 @@ class AppState extends ChangeNotifier {
   /// Listas IPTV de la cuenta familiar (`cfg.sources`), solo en memoria:
   /// traen credenciales y no se escriben en disco.
   List<LiveSource> sources = const [];
+
+  /// Clave TMDB de la configuración familiar (`cfg.tmdbKey`), solo en
+  /// memoria: nunca se escribe en disco ni va en el repo.
+  String tmdbKey = '';
+  String lang = 'es-MX';
+
+  /// Biblioteca ya sincronizada por perfil (historial, Mi lista,
+  /// vistos), leída de los documentos `p.<perfil>`. Solo lectura.
+  Map<String, SyncedLibrary> syncedLibraries = const {};
+
   String? syncError;
   bool syncing = false;
 
@@ -127,6 +138,8 @@ class AppState extends ChangeNotifier {
     guest = false;
     profiles = const [];
     sources = const [];
+    tmdbKey = '';
+    syncedLibraries = const {};
     profile = null;
     summary = null;
     syncError = null;
@@ -153,8 +166,8 @@ class AppState extends ChangeNotifier {
   ///
   /// El documento `family` trae la configuración familiar y los perfiles;
   /// los `p.<perfil>` traen Mi lista, historial y demás datos por perfil.
-  /// Solo se lee: las listas quedan en memoria para En vivo y no se
-  /// persiste el contenido descifrado.
+  /// Solo se lee: las listas y la clave TMDB quedan en memoria y no
+  /// se persiste el contenido descifrado.
   Future<void> refreshSync() async {
     final current = session;
     if (current == null || syncing) return;
@@ -169,6 +182,9 @@ class AppState extends ChangeNotifier {
       var addons = 0;
       List<LiveSource> foundSources = const [];
       List<Profile> foundProfiles = const [];
+      var foundTmdbKey = '';
+      var foundLang = 'es-MX';
+      final foundLibraries = <String, SyncedLibrary>{};
 
       for (final name in index.keys) {
         try {
@@ -202,7 +218,15 @@ class AppState extends ChangeNotifier {
               }
               final rawAddons = cfg['addons'];
               if (rawAddons is List) addons = rawAddons.length;
+              foundTmdbKey = cfg['tmdbKey']?.toString() ?? '';
+              final rawLang = cfg['lang']?.toString() ?? '';
+              if (rawLang.isNotEmpty) foundLang = rawLang;
             }
+          }
+          if (name.startsWith('p.') && parsed is Map<String, dynamic>) {
+            foundLibraries[name.substring(2)] = SyncedLibrary.fromProfileDoc(
+              parsed,
+            );
           }
         } catch (_) {
           failed++;
@@ -211,6 +235,9 @@ class AppState extends ChangeNotifier {
 
       profiles = foundProfiles;
       sources = foundSources;
+      tmdbKey = foundTmdbKey;
+      lang = foundLang;
+      syncedLibraries = foundLibraries;
       if (profile != null && !profiles.any((p) => p.id == profile!.id)) {
         profile = null;
       }

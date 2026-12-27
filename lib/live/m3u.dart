@@ -1,3 +1,4 @@
+import '../vod/models.dart';
 import 'models.dart';
 
 /// Resultado de leer una lista M3U: canales en vivo y la URL de guía
@@ -9,16 +10,34 @@ class M3uResult {
   final String tvgUrl;
 }
 
+/// Lista M3U completa: en vivo, películas y series (episodios ya
+/// agrupados por título, como hace Android con su biblioteca).
+class M3uCatalog {
+  const M3uCatalog({
+    required this.channels,
+    required this.movies,
+    required this.series,
+    required this.tvgUrl,
+  });
+
+  final List<LiveChannel> channels;
+  final List<VodItem> movies;
+  final List<VodItem> series;
+  final String tvgUrl;
+}
+
 final _attrRx = RegExp(r'([A-Za-z0-9_-]+)="([^"]*)"');
 final _tvgRx = RegExp(r'(?:url-tvg|x-tvg-url)="([^"]+)"', caseSensitive: false);
 
 /// Lee una lista M3U igual que ATV+ para Android (`parseM3uLines`):
 /// atributos `tvg-logo`, `group-title`, `tvg-id`, `tvg-name`; el nombre
 /// va tras la primera coma fuera de comillas; sin grupo queda en
-/// «Sin categoría». Solo se quedan los elementos que parecen TV en vivo
-/// (películas y series de la lista llegan en la Fase 3).
-M3uResult parseM3u(String text, String sourceId) {
-  final out = <LiveChannel>[];
+/// «Sin categoría». Cada elemento se clasifica con [guessKind]
+/// (equivalente a `guessType`): en vivo, película o serie.
+M3uCatalog parseM3uCatalog(String text, String sourceId) {
+  final channels = <LiveChannel>[];
+  final movies = <VodItem>[];
+  final episodeItems = <VodItem>[];
   var n = 0;
   String? info;
   var tvg = '';
@@ -62,18 +81,107 @@ M3uResult parseM3u(String text, String sourceId) {
     final id = 'c$n';
     n++;
     info = null;
-    if (!looksLive(group, line)) continue;
+    final kind = guessKind(group, line, attrs['tvg-type'] ?? '');
+    switch (kind) {
+      case M3uKind.live:
+        channels.add(
+          LiveChannel(
+            id: id,
+            name: name,
+            url: line,
+            logo: attrs['tvg-logo'] ?? '',
+            group: group,
+            sourceId: sourceId,
+            epgId: attrs['tvg-id'] ?? '',
+          ),
+        );
+      case M3uKind.movie:
+        movies.add(
+          VodItem(
+            id: id,
+            name: name,
+            kind: VodKind.movie,
+            sourceId: sourceId,
+            url: line,
+            poster: attrs['tvg-logo'] ?? '',
+            group: group,
+          ),
+        );
+      case M3uKind.series:
+        episodeItems.add(
+          VodItem(
+            id: id,
+            name: name,
+            kind: VodKind.series,
+            sourceId: sourceId,
+            url: line,
+            poster: attrs['tvg-logo'] ?? '',
+            group: group,
+          ),
+        );
+    }
+  }
+  return M3uCatalog(
+    channels: channels,
+    movies: movies,
+    series: groupSeriesEpisodes(episodeItems),
+    tvgUrl: tvg,
+  );
+}
+
+/// Agrupa episodios M3U en series por clave de título (como la
+/// biblioteca de Android: una tarjeta por serie). Sin SxxExx en el
+/// nombre, el episodio queda como T1 con número según su orden.
+List<VodItem> groupSeriesEpisodes(List<VodItem> episodeItems) {
+  final byKey = <String, List<VodItem>>{};
+  final order = <String>[];
+  for (final item in episodeItems) {
+    final key = item.parsed.key.isEmpty ? item.id : item.parsed.key;
+    if (!byKey.containsKey(key)) order.add(key);
+    byKey.putIfAbsent(key, () => []).add(item);
+  }
+  final out = <VodItem>[];
+  for (final key in order) {
+    final items = byKey[key]!;
+    final first = items.first;
+    final episodes = <Episode>[];
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final parsed = item.parsed;
+      episodes.add(
+        Episode(
+          id: item.id,
+          title: item.name,
+          url: item.url,
+          season: parsed.season ?? 1,
+          number: parsed.episode ?? (i + 1),
+          poster: item.poster,
+        ),
+      );
+    }
+    episodes.sort((a, b) {
+      final bySeason = a.season.compareTo(b.season);
+      return bySeason != 0 ? bySeason : a.number.compareTo(b.number);
+    });
     out.add(
-      LiveChannel(
-        id: id,
-        name: name,
-        url: line,
-        logo: attrs['tvg-logo'] ?? '',
-        group: group,
-        sourceId: sourceId,
-        epgId: attrs['tvg-id'] ?? '',
+      VodItem(
+        id: first.id,
+        name: first.parsed.title.isEmpty ? first.name : first.parsed.title,
+        kind: VodKind.series,
+        sourceId: first.sourceId,
+        poster: items
+            .map((e) => e.poster)
+            .firstWhere((p) => p.isNotEmpty, orElse: () => ''),
+        group: first.group,
+        episodes: episodes,
       ),
     );
   }
-  return M3uResult(out, tvg);
+  return out;
+}
+
+/// Solo los canales en vivo (Fase 2).
+M3uResult parseM3u(String text, String sourceId) {
+  final catalog = parseM3uCatalog(text, sourceId);
+  return M3uResult(catalog.channels, catalog.tvgUrl);
 }
