@@ -129,9 +129,11 @@ class LiveStore {
     return File('${dir.path}/live_$safe.json');
   }
 
-  /// Canales guardados de una fuente, o null si no hay copia vigente o
-  /// la configuración de la fuente cambió.
-  Future<List<LiveChannel>?> loadCachedChannels(LiveSource source) async {
+  /// Canales guardados de una fuente (y la URL de guía M3U), o null
+  /// si no hay copia vigente o la configuración de la fuente cambió.
+  Future<({List<LiveChannel> channels, String tvgUrl})?> loadCachedLive(
+    LiveSource source,
+  ) async {
     try {
       final file = await _cacheFile(source.id);
       if (!await file.exists()) return null;
@@ -148,22 +150,25 @@ class LiveStore {
           .whereType<Map<String, dynamic>>()
           .map(LiveChannel.fromJson)
           .toList();
-      return channels.isEmpty ? null : channels;
+      if (channels.isEmpty) return null;
+      return (channels: channels, tvgUrl: decoded['tvgUrl']?.toString() ?? '');
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> saveCachedChannels(
+  Future<void> saveCachedLive(
     LiveSource source,
-    List<LiveChannel> channels,
-  ) async {
+    List<LiveChannel> channels, {
+    String tvgUrl = '',
+  }) async {
     try {
       final file = await _cacheFile(source.id);
       await file.writeAsString(
         jsonEncode({
           'fingerprint': source.fingerprint,
           'savedAt': DateTime.now().millisecondsSinceEpoch,
+          'tvgUrl': tvgUrl,
           'channels': channels.map((c) => c.toJson()).toList(),
         }),
       );

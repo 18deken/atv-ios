@@ -6,8 +6,10 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../app_state.dart';
+import 'epg.dart';
+import 'guide_screen.dart';
+import 'live_catalog.dart';
 import 'live_store.dart';
-import 'm3u.dart';
 import 'models.dart';
 import 'xtream.dart';
 
@@ -25,11 +27,13 @@ class LiveTab extends StatefulWidget {
 
 class _LiveTabState extends State<LiveTab> {
   final _store = LiveStore();
+  final _epg = EpgService();
   final _search = TextEditingController();
 
   List<LiveSource> _manual = const [];
   LiveSource? _source;
   List<LiveChannel> _channels = const [];
+  XmltvGuide? _guide;
   FavRecents _fav = FavRecents();
   String _category = 'Todos';
   bool _loading = true;
@@ -88,34 +92,33 @@ class _LiveTabState extends State<LiveTab> {
       _category = 'Todos';
       _error = null;
       _fromCache = false;
+      _guide = null;
       _loading = source != null;
       if (source == null) _channels = const [];
     });
     if (source == null) return;
-    if (!force) {
-      final cached = await _store.loadCachedChannels(source);
-      if (cached != null && mounted && _source?.id == source.id) {
-        setState(() {
-          _channels = cached;
-          _loading = false;
-          _fromCache = true;
-        });
-        return;
-      }
-    }
     try {
-      final channels = source.isXtream
-          ? await XtreamClient(source).liveChannels()
-          : parseM3u(await fetchM3uText(source.url), source.id).channels;
+      final r = await LiveCatalog.load(source, force: force);
       if (!mounted || _source?.id != source.id) return;
       setState(() {
-        _channels = channels;
+        _channels = r.channels;
         _loading = false;
-        _error = channels.isEmpty
+        _fromCache = r.fromCache;
+        _error = r.channels.isEmpty
             ? 'Esta lista no trae canales en vivo.'
             : null;
       });
-      unawaited(_store.saveCachedChannels(source, channels));
+      // La guía llega después, sin bloquear los canales: si falla,
+      // la lista se queda sin programas y ya.
+      unawaited(
+        _epg
+            .guideFor(source, r.channels, m3uTvgUrl: r.tvgUrl, force: force)
+            .then((g) {
+              if (mounted && _source?.id == source.id && g != null) {
+                setState(() => _guide = g);
+              }
+            }),
+      );
     } on LiveSourceError catch (e) {
       if (!mounted || _source?.id != source.id) return;
       setState(() {
@@ -174,6 +177,7 @@ class _LiveTabState extends State<LiveTab> {
           channels: list,
           index: list.indexWhere((c) => c.key == ch.key),
           source: source,
+          guide: _guide,
           onChannelPlayed: (played) async {
             _fav.addRecent(played);
             await _store.saveFavRecents(_profileId, _fav);
@@ -183,6 +187,22 @@ class _LiveTabState extends State<LiveTab> {
       ),
     );
     if (mounted) setState(() {});
+  }
+
+  void _openGuide(LiveChannel ch, List<LiveChannel> list) {
+    final programs = _guide?.forChannel(ch) ?? const <ProgramInfo>[];
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (guideContext) => GuideScreen(
+          channel: ch,
+          programs: programs,
+          onPlay: () {
+            Navigator.of(guideContext).pop();
+            _openChannel(ch, list);
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _addSource() async {
@@ -361,23 +381,52 @@ class _LiveTabState extends State<LiveTab> {
       itemBuilder: (context, i) {
         final ch = visible[i];
         final fav = _fav.isFavorite(ch);
+        final nn = nowNext(_guide?.forChannel(ch));
         return ListTile(
           leading: _ChannelLogo(url: ch.logo, name: ch.name),
           title: Text(ch.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            ch.group,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                nn.now != null
+                    ? 'Ahora: ${nn.now!.title}'
+                          '${nn.next != null ? ' · Sigue: ${nn.next!.title}' : ''}'
+                    : nn.next != null
+                    ? 'Sigue: ${nn.next!.title} (${hhmm(nn.next!.start)})'
+                    : ch.group,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (nn.now != null) ...[
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: programProgress(nn.now!),
+                  minHeight: 2,
+                ),
+              ],
+            ],
           ),
-          trailing: IconButton(
-            tooltip: fav ? 'Quitar de favoritos' : 'Agregar a favoritos',
-            onPressed: () => _toggleFav(ch),
-            icon: Icon(
-              fav ? Icons.star : Icons.star_border,
-              color: fav ? Colors.amber : null,
-            ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Guía del canal',
+                onPressed: () => _openGuide(ch, visible),
+                icon: const Icon(Icons.list_alt_outlined),
+              ),
+              IconButton(
+                tooltip: fav ? 'Quitar de favoritos' : 'Agregar a favoritos',
+                onPressed: () => _toggleFav(ch),
+                icon: Icon(
+                  fav ? Icons.star : Icons.star_border,
+                  color: fav ? Colors.amber : null,
+                ),
+              ),
+            ],
           ),
           onTap: () => _openChannel(ch, visible),
+          onLongPress: () => _openGuide(ch, visible),
         );
       },
     );
@@ -604,6 +653,7 @@ class LivePlayerScreen extends StatefulWidget {
     required this.index,
     required this.source,
     required this.onChannelPlayed,
+    this.guide,
   });
 
   /// Lista para zapping (la categoría/búsqueda actual).
@@ -611,6 +661,10 @@ class LivePlayerScreen extends StatefulWidget {
   final int index;
   final LiveSource? source;
   final ValueChanged<LiveChannel> onChannelPlayed;
+
+  /// Guía XMLTV ya cargada, si la hay; si no, en Xtream se pide la
+  /// guía corta del canal.
+  final XmltvGuide? guide;
 
   @override
   State<LivePlayerScreen> createState() => _LivePlayerScreenState();
@@ -661,6 +715,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     });
     widget.onChannelPlayed(_channel);
     await _player.open(Media(_channel.url));
+    final fromGuide = widget.guide?.forChannel(_channel);
+    if (fromGuide != null && fromGuide.isNotEmpty) {
+      if (mounted) setState(() => _epg = fromGuide);
+      return;
+    }
     final source = widget.source;
     if (source != null && source.isXtream && _channel.xtStream != 0) {
       final epg = await XtreamClient(source).shortEpg(_channel.xtStream);

@@ -16,8 +16,9 @@ puedes usarla sin cuenta.
 |---|---|---|
 | 1 | Base de la app, inicio de sesión con la cuenta familiar, perfiles | ✅ Hecha |
 | 2 | TV en vivo (Xtream/M3U), favoritos, recientes y reproductor | ✅ Hecha |
-| 3 | Películas y series (fichas, fuentes, Seguir viendo) | ✅ Esta versión |
-| 4 | Deportes, guía completa y TorBox | En construcción |
+| 3 | Películas y series (fichas, fuentes, Seguir viendo) | ✅ Hecha |
+| 4 | Deportes y guía completa (XMLTV) | ✅ Esta versión |
+| 5 | Addons y TorBox | En construcción |
 
 ## TV en vivo (Fase 2)
 
@@ -43,8 +44,7 @@ puedes usarla sin cuenta.
   día se distribuye fuera de la familia). Pantalla completa, volumen,
   zapping anterior/siguiente dentro de la categoría actual y, en
   listas Xtream, programa actual y siguiente de la guía corta.
-- La guía XMLTV completa (M3U `url-tvg` / `epgUrl`) queda para una
-  fase posterior; en M3U por ahora no se muestra programa.
+- La guía XMLTV completa llegó en la Fase 4 (abajo).
 
 ## Películas y series (Fase 3)
 
@@ -81,7 +81,43 @@ puedes usarla sin cuenta.
   escribe de vuelta al sync, porque el merge de documentos es
   delicado y un error podría corromper datos de toda la familia.
   Queda para una fase posterior, con el merge probado.
-- Sin addons, TorBox ni torrents todavía (Fase 4).
+- Sin addons, TorBox ni torrents todavía (Fase 5).
+
+## Deportes y guía (Fase 4)
+
+- **Guía XMLTV completa**: en M3U se usa la `epgUrl` de la fuente o
+  la que declara la cabecera de la lista (`url-tvg` / `x-tvg-url`);
+  en Xtream, el `xmltv.php` estándar del servidor. Acepta `.xml` y
+  `.gz`, se parsea en segundo plano quedándose solo con los canales
+  de tus listas y la ventana de hoy a 36 horas, y se guarda una
+  copia por 6 horas en el sandbox privado. El emparejamiento es por
+  `tvg-id` / `epg_channel_id` y, si no, por nombre normalizado,
+  igual que Android.
+- **Ahora/después en En vivo**: cada canal muestra el programa
+  actual, el siguiente y el progreso (también en M3U, cerrando el
+  límite de la Fase 2), y el botón de guía (o dejar presionado el
+  canal) abre la **guía del día** de ese canal con el programa
+  actual marcado. La parrilla completa estilo Sky (todos los
+  canales por horas, con la lista curada de canales mexicanos y
+  logos de atv-epg) **no** está en esta fase: queda como límite
+  documentado. Si la guía falla o la lista no trae, TV en vivo
+  sigue funcionando sin programas; en Xtream el reproductor sigue
+  pidiendo la guía corta como respaldo.
+- **Pestaña Deportes**: partidos de hoy y próximos desde la API
+  pública de ESPN (sin clave; no es oficial y puede cambiar),
+  agrupados por liga, con hora local, estado y marcador en vivo.
+  Las ligas salen de `cfg.leagues` de tu cuenta familiar (las que
+  elegiste en Android); sin cuenta se usan las de fábrica.
+- **Ver el partido**: tocar un partido busca canales compatibles en
+  todas tus listas (canal dedicado con los equipos, canal que lo
+  trae en la guía a esa hora, o el que lo transmite según ESPN) y
+  ofrece reproducir el que elijas. Si ninguno coincide, lo dice
+  claro en vez de inventar.
+- **Lucha libre**: los canales WWE/AEW de tus listas aparecen en
+  Deportes para verlos en vivo. El catálogo TMDB de funciones
+  (WrestleMania, All In…) y las repeticiones de addons quedan para
+  la fase de addons.
+- Sin addons, TorBox ni torrents todavía (Fase 5).
 
 ## Cuenta familiar y cifrado
 
@@ -142,12 +178,18 @@ local del repositorio.
 - `lib/app_state.dart` — estado general y sincronización de lectura.
 - `lib/sync/` — cliente compatible con atv-sync: cifrado, API y sesión.
 - `lib/live/` — TV en vivo: modelos, lector M3U, cliente Xtream
-  (en vivo, películas y series), almacén local (listas manuales,
-  favoritos, recientes, copia de canales) y la pestaña con el
-  reproductor.
+  (en vivo, películas y series), guía XMLTV (descarga, parseo en
+  segundo plano, copia), catálogo de canales compartido, almacén
+  local (listas manuales, favoritos, recientes, copia de canales),
+  la pestaña con el reproductor y la guía del día por canal.
+- `lib/sports/` — Deportes: cliente ESPN (sin clave), ligas,
+  emparejamiento partido-canal, lucha libre por etiqueta y la
+  pestaña de partidos.
 - `lib/vod/` — películas y series: modelos y títulos, catálogos con
   copia, cliente TMDB, biblioteca por perfil (Mi lista, progreso,
   vistos), Inicio, pestañas de catálogo, ficha y reproductor VOD.
 - `test/` — pruebas del cifrado, de TV en vivo (M3U, URLs Xtream,
-  guía corta, favoritos/recientes) y de películas/series
-  (clasificación M3U, URLs e info Xtream, TMDB, biblioteca).
+  guía corta, favoritos/recientes), de películas/series
+  (clasificación M3U, URLs e info Xtream, TMDB, biblioteca) y de
+  guía/deportes (XMLTV con zonas horarias y gzip, emparejamiento
+  canal-guía y partido-canal, parseo ESPN, lucha libre).

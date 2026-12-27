@@ -48,6 +48,10 @@ class AppState extends ChangeNotifier {
   String tmdbKey = '';
   String lang = 'es-MX';
 
+  /// Ligas de Deportes elegidas en Android (`cfg.leagues`). Vacío =
+  /// las de fábrica.
+  Set<String> leagues = const {};
+
   /// Biblioteca ya sincronizada por perfil (historial, Mi lista,
   /// vistos), leída de los documentos `p.<perfil>`. Solo lectura.
   Map<String, SyncedLibrary> syncedLibraries = const {};
@@ -139,6 +143,7 @@ class AppState extends ChangeNotifier {
     profiles = const [];
     sources = const [];
     tmdbKey = '';
+    leagues = const {};
     syncedLibraries = const {};
     profile = null;
     summary = null;
@@ -184,6 +189,7 @@ class AppState extends ChangeNotifier {
       List<Profile> foundProfiles = const [];
       var foundTmdbKey = '';
       var foundLang = 'es-MX';
+      Set<String> foundLeagues = const {};
       final foundLibraries = <String, SyncedLibrary>{};
 
       for (final name in index.keys) {
@@ -221,6 +227,13 @@ class AppState extends ChangeNotifier {
               foundTmdbKey = cfg['tmdbKey']?.toString() ?? '';
               final rawLang = cfg['lang']?.toString() ?? '';
               if (rawLang.isNotEmpty) foundLang = rawLang;
+              final rawLeagues = cfg['leagues'];
+              if (rawLeagues is List) {
+                foundLeagues = rawLeagues
+                    .map((e) => e.toString())
+                    .where((e) => e.isNotEmpty)
+                    .toSet();
+              }
             }
           }
           if (name.startsWith('p.') && parsed is Map<String, dynamic>) {
@@ -237,6 +250,7 @@ class AppState extends ChangeNotifier {
       sources = foundSources;
       tmdbKey = foundTmdbKey;
       lang = foundLang;
+      leagues = foundLeagues;
       syncedLibraries = foundLibraries;
       if (profile != null && !profiles.any((p) => p.id == profile!.id)) {
         profile = null;

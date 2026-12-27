@@ -4,6 +4,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'app_state.dart';
 import 'live/live_tab.dart';
+import 'sports/sports_tab.dart';
 import 'vod/home_tab.dart';
 import 'vod/library_store.dart';
 import 'vod/models.dart';
@@ -385,6 +386,7 @@ class _HomeShellState extends State<HomeShell> {
         syncCard: _SyncStatusCard(state: state),
       ),
       LiveTab(state: state),
+      SportsTab(state: state),
       VodTab(state: state, kind: VodKind.movie),
       VodTab(state: state, kind: VodKind.series),
       _SettingsTab(state: state),
@@ -416,6 +418,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.live_tv_outlined),
             selectedIcon: Icon(Icons.live_tv),
             label: 'En vivo',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.sports_soccer_outlined),
+            selectedIcon: Icon(Icons.sports_soccer),
+            label: 'Deportes',
           ),
           NavigationDestination(
             icon: Icon(Icons.movie_outlined),
