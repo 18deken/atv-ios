@@ -113,7 +113,10 @@ flutter test
   (`.github/workflows/ci.yml`) compila en una Mac en la nube con
   `flutter build ios --no-codesign` en cada cambio. Eso verifica que el
   código compila para iPhone/iPad, pero no produce una app instalable:
-  para instalar en un iPhone real hace falta firmarla.
+  para instalar en un iPhone real hace falta firmarla. Nota: la
+  compilación iOS de la Fase 3 se reintentó el 2026-12-27 porque GitHub
+  canceló el primer intento al no asignar una Mac (runner macOS) a
+  tiempo; fue un problema de infraestructura, no del código.
 
 ## Distribución, con honestidad
 
