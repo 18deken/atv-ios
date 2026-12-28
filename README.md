@@ -193,7 +193,9 @@ flutter test
   canceló el primer intento al no asignar una Mac (runner macOS) a
   tiempo; fue un problema de infraestructura, no del código. Lo mismo
   pasó con la Fase 5: su compilación iOS se reintentó el 2026-12-27
-  porque GitHub canceló el primer intento al no asignar runner macOS.
+  porque GitHub canceló el primer intento al no asignar runner macOS,
+  y se reintentó por segunda vez el 2026-12-28 porque GitHub también
+  canceló ese reintento sin asignar runner macOS.
 
 ## Distribución, con honestidad
 
