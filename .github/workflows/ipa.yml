@@ -1,0 +1,32 @@
+name: IPA sin firma (sideload)
+
+# Genera ATVPlus.ipa sin firmar para instalar con AltStore Classic o
+# SideStore, que lo firman con el Apple ID de cada quien.
+# Se ejecuta a mano desde la pestaña Actions -> Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Generar IPA sin firma
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Empaquetar IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry ATVPlus.ipa Payload
+          ls -lh ATVPlus.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATVPlus-ipa
+          path: ATVPlus.ipa
+          retention-days: 30
