@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:media_kit/media_kit.dart';
 
+import 'addons/addons.dart';
 import 'app_state.dart';
 import 'live/live_tab.dart';
 import 'sports/sports_tab.dart';
@@ -551,12 +552,14 @@ class _SettingsTab extends StatelessWidget {
         ],
         const SizedBox(height: 16),
         _TmdbKeyTile(state: state),
+        _AddonsTile(state: state),
+        _TorboxKeyTile(state: state),
         const SizedBox(height: 32),
         const ListTile(
           leading: Icon(Icons.info_outline),
           title: Text('ATV+ para iPhone y iPad'),
           subtitle: Text(
-            'Fase 3 · cuenta familiar, TV en vivo, películas y series',
+            'Fase 5 · cuenta familiar, TV en vivo, deportes, películas, series, addons y TorBox',
           ),
         ),
       ],
@@ -644,6 +647,277 @@ class _TmdbKeyTileState extends State<_TmdbKeyTile> {
             ? 'Usando la clave guardada en este aparato.'
             : 'Sin clave: las fichas usan los datos de tu lista. '
                   'Toca para pegar una clave de TMDB.',
+      ),
+      trailing: const Icon(Icons.edit_outlined),
+      onTap: _edit,
+    );
+  }
+}
+
+/// Addons (Fase 5): los de la cuenta familiar se leen de `cfg.addons`
+/// (solo en memoria, no se editan aquí) y los manuales se agregan por
+/// URL de manifest y viven en el almacén seguro.
+class _AddonsTile extends StatefulWidget {
+  const _AddonsTile({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_AddonsTile> createState() => _AddonsTileState();
+}
+
+class _AddonsTileState extends State<_AddonsTile> {
+  List<Addon> _manual = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final manual = await AddonStore().loadManualAddons();
+    if (mounted) setState(() => _manual = manual);
+  }
+
+  Future<void> _add() async {
+    final controller = TextEditingController();
+    final input = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Agregar addon'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pega la dirección del manifest del addon '
+              '(https://…/manifest.json). Se guarda solo en este '
+              'aparato; los de tu cuenta familiar ya vienen solos.',
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'URL del manifest',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Agregar'),
+          ),
+        ],
+      ),
+    );
+    if (input == null || input.trim().isEmpty || !mounted) return;
+    try {
+      final addon = await Addons().install(input);
+      final manual = [..._manual];
+      final i = manual.indexWhere(
+        (a) => a.id == addon.id || a.url == addon.url,
+      );
+      if (i >= 0) {
+        manual[i] = addon;
+      } else {
+        manual.add(addon);
+      }
+      await AddonStore().saveManualAddons(manual);
+      await _reload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Addon agregado: ${addon.name}')),
+        );
+      }
+    } on AddonError catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo descargar el addon. Revisa la URL.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleManual(Addon addon, bool enabled) async {
+    final manual = _manual
+        .map((a) => a.url == addon.url ? a.copyWith(enabled: enabled) : a)
+        .toList();
+    await AddonStore().saveManualAddons(manual);
+    await _reload();
+  }
+
+  Future<void> _removeManual(Addon addon) async {
+    final manual = _manual.where((a) => a.url != addon.url).toList();
+    await AddonStore().saveManualAddons(manual);
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = widget.state.addons;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.extension_outlined),
+          title: const Text('Addons'),
+          subtitle: Text(
+            account.isEmpty && _manual.isEmpty
+                ? 'Sin addons. Los de tu cuenta familiar aparecen solos '
+                      'al iniciar sesión; también puedes agregar uno por URL.'
+                : '${account.length} de tu cuenta · ${_manual.length} '
+                      'en este aparato. Sus fuentes salen en la ficha de '
+                      'cada película y episodio.',
+          ),
+          trailing: IconButton(
+            tooltip: 'Agregar addon por URL',
+            icon: const Icon(Icons.add),
+            onPressed: _add,
+          ),
+        ),
+        for (final addon in account)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.cloud_outlined),
+            title: Text(addon.name),
+            subtitle: Text(
+              [
+                if (addon.summary.isNotEmpty) addon.summary,
+                'cuenta familiar',
+                if (!addon.enabled) 'apagado en Android',
+              ].join(' · '),
+            ),
+          ),
+        for (final addon in _manual)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.extension_outlined),
+            title: Text(addon.name),
+            subtitle: Text(
+              [
+                if (addon.summary.isNotEmpty) addon.summary,
+                'este aparato',
+              ].join(' · '),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: addon.enabled,
+                  onChanged: (v) => _toggleManual(addon, v),
+                ),
+                IconButton(
+                  tooltip: 'Quitar addon',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _removeManual(addon),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Clave de TorBox (Fase 5): sin ella, las fuentes torrent de los
+/// addons no se pueden ver en iPhone (no hay P2P en el aparato).
+/// Si la cuenta familiar ya trae una (`cfg.torboxKey`), se usa esa.
+class _TorboxKeyTile extends StatefulWidget {
+  const _TorboxKeyTile({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_TorboxKeyTile> createState() => _TorboxKeyTileState();
+}
+
+class _TorboxKeyTileState extends State<_TorboxKeyTile> {
+  String _localKey = '';
+
+  @override
+  void initState() {
+    super.initState();
+    AddonStore().loadLocalTorboxKey().then((key) {
+      if (mounted) setState(() => _localKey = key);
+    });
+  }
+
+  Future<void> _edit() async {
+    final controller = TextEditingController(text: _localKey);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clave de TorBox'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Con tu clave, las fuentes torrent de los addons se '
+              'preparan en TorBox y se reproducen como enlace directo. '
+              'Sin clave solo funcionan las fuentes directas. Se '
+              'guarda solo en este aparato.',
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autocorrect: false,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Clave API de TorBox',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (saved == null) return;
+    await AddonStore().saveLocalTorboxKey(saved);
+    if (mounted) setState(() => _localKey = saved.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fromAccount = widget.state.torboxKey.isNotEmpty;
+    return ListTile(
+      leading: const Icon(Icons.cloud_download_outlined),
+      title: const Text('TorBox'),
+      subtitle: Text(
+        fromAccount
+            ? 'Usando la clave de tu cuenta familiar.'
+            : _localKey.isNotEmpty
+            ? 'Usando la clave guardada en este aparato.'
+            : 'Sin clave: las fuentes torrent no se pueden ver en '
+                  'iPhone. Toca para pegar tu clave de TorBox.',
       ),
       trailing: const Icon(Icons.edit_outlined),
       onTap: _edit,

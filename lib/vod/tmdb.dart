@@ -90,7 +90,7 @@ class TmdbClient {
     }
     if (id == 0) return null;
     final data = await _get('${item.kind.tmdbKind}/$id', {
-      'append_to_response': 'credits,videos',
+      'append_to_response': 'credits,videos,external_ids',
       'include_video_language': '${lang.split('-').first},en,null',
     });
     if (data == null) return null;
@@ -185,7 +185,14 @@ class TmdbClient {
       trailer = chosen?['key']?.toString() ?? '';
     }
 
+    final external = data['external_ids'];
     return VodInfo(
+      tmdbId: data['id'] is num ? (data['id'] as num).toInt() : 0,
+      imdbId: (s('imdb_id').isNotEmpty
+          ? s('imdb_id')
+          : external is Map
+          ? external['imdb_id']?.toString() ?? ''
+          : ''),
       plot: s('overview'),
       cast: cast,
       director: director,

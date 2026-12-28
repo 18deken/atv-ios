@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../addons/addons.dart';
+import '../addons/sources.dart';
 import '../app_state.dart';
 import '../live/live_store.dart';
 import '../live/models.dart';
@@ -201,6 +203,40 @@ class _VodDetailScreenState extends State<VodDetailScreen> {
     await _reloadLib();
   }
 
+  Future<void> _playAddonUrl(
+    String url,
+    Map<String, String> headers, {
+    int resumeMs = 0,
+    Episode? episode,
+  }) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VodPlayerScreen(
+          state: widget.state,
+          item: item,
+          title: episode == null
+              ? item.displayTitle
+              : '${item.displayTitle} · ${episode.label}',
+          url: url,
+          headers: headers,
+          histKey: episode == null
+              ? item.histKey()
+              : item.histKey(season: episode.season, episode: episode.number),
+          resumeMs: resumeMs,
+          season: episode?.season,
+          episode: episode?.number,
+          episodeId: episode?.id ?? '',
+        ),
+      ),
+    );
+    await _reloadLib();
+  }
+
+  List<String> get _movieAddonIds => Addons.movieIds(
+    _info.tmdbId != 0 ? _info.tmdbId : item.tmdbId,
+    _info.imdbId,
+  );
+
   Future<void> _playEpisode(Episode episode, {int resumeMs = 0}) async {
     final index = _episodes.indexWhere((e) => e.id == episode.id);
     final next = index >= 0 && index + 1 < _episodes.length
@@ -392,6 +428,17 @@ class _VodDetailScreenState extends State<VodDetailScreen> {
                       style: const TextStyle(color: Colors.white60),
                     ),
                   ],
+                  if (!_isSeries)
+                    AddonSourcesSection(
+                      state: widget.state,
+                      type: 'movie',
+                      ids: _movieAddonIds,
+                      onPlay: (url, headers) => _playAddonUrl(
+                        url,
+                        headers,
+                        resumeMs: resume?.posMs ?? 0,
+                      ),
+                    ),
                   if (_isSeries) ...[
                     const SizedBox(height: 24),
                     const Text(
@@ -494,16 +541,44 @@ class _VodDetailScreenState extends State<VodDetailScreen> {
           if (seen) 'Visto ✓',
         ].join(' · '),
       ),
-      trailing: IconButton(
-        tooltip: seen ? 'Marcar como no visto' : 'Marcar como visto',
-        icon: Icon(
-          seen ? Icons.check_circle : Icons.check_circle_outline,
-          color: seen ? Colors.greenAccent : null,
-        ),
-        onPressed: () async {
-          setState(() => _lib.setSeen(histKey, !seen));
-          await _store.saveLibrary(profileIdOf(widget.state), _lib);
-        },
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Fuentes de addons',
+            icon: const Icon(Icons.extension_outlined),
+            onPressed: () => showEpisodeAddonSources(
+              context,
+              state: widget.state,
+              title: '${item.displayTitle} · ${episode.label}',
+              ids: Addons.episodeIds(
+                _info.tmdbId != 0 ? _info.tmdbId : item.tmdbId,
+                _info.imdbId,
+                episode.season,
+                episode.number,
+              ),
+              onPlay: (url, headers) => _playAddonUrl(
+                url,
+                headers,
+                episode: episode,
+                resumeMs: progress != null && progress.inProgress
+                    ? progress.posMs
+                    : 0,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: seen ? 'Marcar como no visto' : 'Marcar como visto',
+            icon: Icon(
+              seen ? Icons.check_circle : Icons.check_circle_outline,
+              color: seen ? Colors.greenAccent : null,
+            ),
+            onPressed: () async {
+              setState(() => _lib.setSeen(histKey, !seen));
+              await _store.saveLibrary(profileIdOf(widget.state), _lib);
+            },
+          ),
+        ],
       ),
       onTap: () => _playEpisode(
         episode,
@@ -523,6 +598,7 @@ class VodPlayerScreen extends StatefulWidget {
     required this.title,
     required this.url,
     required this.histKey,
+    this.headers = const {},
     this.resumeMs = 0,
     this.season,
     this.episode,
@@ -534,6 +610,7 @@ class VodPlayerScreen extends StatefulWidget {
   final VodItem item;
   final String title;
   final String url;
+  final Map<String, String> headers;
   final String histKey;
   final int resumeMs;
   final int? season;
@@ -574,7 +651,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
         await _player.seek(Duration(milliseconds: widget.resumeMs));
       }
     });
-    _player.open(Media(widget.url));
+    _player.open(Media(widget.url, httpHeaders: widget.headers));
     _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _saveProgress();
     });
@@ -679,7 +756,9 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                       FilledButton.icon(
                         onPressed: () {
                           setState(() => _playError = null);
-                          _player.open(Media(widget.url));
+                          _player.open(
+                            Media(widget.url, httpHeaders: widget.headers),
+                          );
                         },
                         icon: const Icon(Icons.refresh),
                         label: const Text('Intentar otra vez'),

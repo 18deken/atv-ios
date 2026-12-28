@@ -81,8 +81,6 @@ puedes usarla sin cuenta.
   escribe de vuelta al sync, porque el merge de documentos es
   delicado y un error podría corromper datos de toda la familia.
   Queda para una fase posterior, con el merge probado.
-- Sin addons, TorBox ni torrents todavía (Fase 5).
-
 ## Deportes y guía (Fase 4)
 
 - **Guía XMLTV completa**: en M3U se usa la `epgUrl` de la fuente o
@@ -115,9 +113,50 @@ puedes usarla sin cuenta.
   claro en vez de inventar.
 - **Lucha libre**: los canales WWE/AEW de tus listas aparecen en
   Deportes para verlos en vivo. El catálogo TMDB de funciones
-  (WrestleMania, All In…) y las repeticiones de addons quedan para
-  la fase de addons.
-- Sin addons, TorBox ni torrents todavía (Fase 5).
+  (WrestleMania, All In…) queda como límite documentado.
+
+## Addons y TorBox (Fase 5)
+
+- **Addons tipo Stremio**: los de tu cuenta familiar (`cfg.addons`,
+  con su manifest, encendido y permiso de torrents tal como los
+  guarda Android) se leen al iniciar sesión y viven **solo en
+  memoria**. Sin cuenta, o además de esos, puedes agregar uno a
+  mano en Ajustes → Addons pegando la URL de su `manifest.json`;
+  los manuales se guardan en el almacén seguro del aparato, se
+  pueden apagar y quitar. La app sigue viniendo vacía: ningún addon
+  va en el código.
+- **Fuentes en la ficha**: en cada película aparece la sección
+  «Fuentes de addons» y en cada episodio el botón de addons. Se
+  pregunta a todos los addons activos en paralelo (20 s por addon,
+  con ids IMDb `tt…` y TMDB `tmdb:…`, igual que Android) sin
+  bloquear el Reproducir de tu lista. Cada fuente muestra addon,
+  calidad y tamaño si el addon los declara, en el orden que trae
+  cada addon; si uno falla o no tiene el título, queda explicado
+  en una línea y los demás siguen. Para identificar el título hace
+  falta su id de TMDB (el que trae la lista o el que se encuentra
+  con clave de TMDB); sin id, la sección lo dice claro.
+- **Enlaces directos** se reproducen con media_kit, con las
+  cabeceras que pida el addon (`proxyHeaders`). Los enlaces
+  externos se descartan, como en Android.
+- **Torrent vía TorBox, sin P2P en el aparato**: en iOS no hay
+  descarga P2P dentro de la app (eso de Android no se porta). Una
+  fuente torrent (infoHash o magnet) se prepara en tu cuenta de
+  TorBox: se busca, se agrega si no está, se espera con progreso y
+  botón de cancelar (hasta ~90 s; si sigue descargando, queda en
+  tu cuenta y se reintenta luego) y se reproduce el archivo de
+  video elegido (por nombre, índice o el más grande) como enlace
+  directo. La clave **no va en el código**: se usa la de tu cuenta
+  familiar (`cfg.torboxKey`, solo en memoria) o una que pegues en
+  Ajustes → TorBox, guardada en el almacén seguro. Sin clave, al
+  tocar una fuente torrent la app explica cómo configurarla y las
+  fuentes directas siguen funcionando.
+- **Límites de esta fase**: no hay catálogos de addons en
+  Inicio/Explorar ni fichas de addon (en Android sí; aquí el foco
+  es ver contenido desde la ficha), no hay subtítulos de addons,
+  no hay «Mis torrents» ni descargas web (webdl) de TorBox, y las
+  fuentes de addon no se escriben de vuelta al sync. Con addons y
+  torrents, la App Store sigue sin ser viable: distribución
+  familiar por TestFlight o instalación directa.
 
 ## Cuenta familiar y cifrado
 
@@ -185,6 +224,9 @@ local del repositorio.
 - `lib/sports/` — Deportes: cliente ESPN (sin clave), ligas,
   emparejamiento partido-canal, lucha libre por etiqueta y la
   pestaña de partidos.
+- `lib/addons/` — addons tipo Stremio (manifest, fuentes en la
+  ficha, addons manuales en almacén seguro) y cliente TorBox
+  (resolver torrent a enlace directo, sin P2P en el aparato).
 - `lib/vod/` — películas y series: modelos y títulos, catálogos con
   copia, cliente TMDB, biblioteca por perfil (Mi lista, progreso,
   vistos), Inicio, pestañas de catálogo, ficha y reproductor VOD.
@@ -192,4 +234,6 @@ local del repositorio.
   guía corta, favoritos/recientes), de películas/series
   (clasificación M3U, URLs e info Xtream, TMDB, biblioteca) y de
   guía/deportes (XMLTV con zonas horarias y gzip, emparejamiento
-  canal-guía y partido-canal, parseo ESPN, lucha libre).
+  canal-guía y partido-canal, parseo ESPN, lucha libre) y de
+  addons/TorBox (manifest, fuentes directas/torrent/magnet, orden,
+  lectura de `cfg` y respuestas de TorBox).

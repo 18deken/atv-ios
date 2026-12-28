@@ -346,6 +346,8 @@ class VodInfo {
     this.poster = '',
     this.rating = 0,
     this.trailerKey = '',
+    this.tmdbId = 0,
+    this.imdbId = '',
   });
 
   final String plot;
@@ -360,6 +362,10 @@ class VodInfo {
 
   /// Clave de YouTube del tráiler, si TMDB la da.
   final String trailerKey;
+
+  /// Ids para preguntar a los addons (Fase 5): TMDB e IMDb.
+  final int tmdbId;
+  final String imdbId;
 
   bool get isEmpty =>
       plot.isEmpty &&
@@ -380,6 +386,8 @@ class VodInfo {
     poster: poster.isNotEmpty ? poster : other.poster,
     rating: rating != 0 ? rating : other.rating,
     trailerKey: trailerKey.isNotEmpty ? trailerKey : other.trailerKey,
+    tmdbId: tmdbId != 0 ? tmdbId : other.tmdbId,
+    imdbId: imdbId.isNotEmpty ? imdbId : other.imdbId,
   );
 }
 

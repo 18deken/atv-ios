@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'addons/addons.dart';
 import 'live/models.dart';
 import 'vod/library_store.dart';
 import 'sync/models.dart';
@@ -46,6 +47,14 @@ class AppState extends ChangeNotifier {
   /// Clave TMDB de la configuración familiar (`cfg.tmdbKey`), solo en
   /// memoria: nunca se escribe en disco ni va en el repo.
   String tmdbKey = '';
+
+  /// Addons de la cuenta familiar (`cfg.addons`), solo en memoria:
+  /// sus URL pueden traer configuración personal y no van a disco.
+  List<Addon> addons = const [];
+
+  /// Clave de TorBox de la cuenta familiar (`cfg.torboxKey`), solo
+  /// en memoria: nunca se escribe en disco ni va en el repo.
+  String torboxKey = '';
   String lang = 'es-MX';
 
   /// Ligas de Deportes elegidas en Android (`cfg.leagues`). Vacío =
@@ -143,6 +152,8 @@ class AppState extends ChangeNotifier {
     profiles = const [];
     sources = const [];
     tmdbKey = '';
+    addons = const [];
+    torboxKey = '';
     leagues = const {};
     syncedLibraries = const {};
     profile = null;
@@ -184,10 +195,12 @@ class AppState extends ChangeNotifier {
       var decrypted = 0;
       var failed = 0;
       var sourceCount = 0;
-      var addons = 0;
+      var addonCount = 0;
       List<LiveSource> foundSources = const [];
       List<Profile> foundProfiles = const [];
       var foundTmdbKey = '';
+      List<Addon> foundAddons = const [];
+      var foundTorboxKey = '';
       var foundLang = 'es-MX';
       Set<String> foundLeagues = const {};
       final foundLibraries = <String, SyncedLibrary>{};
@@ -223,8 +236,10 @@ class AppState extends ChangeNotifier {
                     .toList();
               }
               final rawAddons = cfg['addons'];
-              if (rawAddons is List) addons = rawAddons.length;
+              if (rawAddons is List) addonCount = rawAddons.length;
+              foundAddons = Addons.fromCfg(rawAddons);
               foundTmdbKey = cfg['tmdbKey']?.toString() ?? '';
+              foundTorboxKey = cfg['torboxKey']?.toString() ?? '';
               final rawLang = cfg['lang']?.toString() ?? '';
               if (rawLang.isNotEmpty) foundLang = rawLang;
               final rawLeagues = cfg['leagues'];
@@ -249,6 +264,8 @@ class AppState extends ChangeNotifier {
       profiles = foundProfiles;
       sources = foundSources;
       tmdbKey = foundTmdbKey;
+      addons = foundAddons;
+      torboxKey = foundTorboxKey;
       lang = foundLang;
       leagues = foundLeagues;
       syncedLibraries = foundLibraries;
@@ -260,7 +277,7 @@ class AppState extends ChangeNotifier {
         decrypted: decrypted,
         failed: failed,
         sources: sourceCount,
-        addons: addons,
+        addons: addonCount,
         at: DateTime.now(),
       );
       if (index.isNotEmpty && decrypted == 0) {
