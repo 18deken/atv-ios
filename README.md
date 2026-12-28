@@ -191,7 +191,9 @@ flutter test
   para instalar en un iPhone real hace falta firmarla. Nota: la
   compilación iOS de la Fase 3 se reintentó el 2026-12-27 porque GitHub
   canceló el primer intento al no asignar una Mac (runner macOS) a
-  tiempo; fue un problema de infraestructura, no del código.
+  tiempo; fue un problema de infraestructura, no del código. Lo mismo
+  pasó con la Fase 5: su compilación iOS se reintentó el 2026-12-27
+  porque GitHub canceló el primer intento al no asignar runner macOS.
 
 ## Distribución, con honestidad
 
